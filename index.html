@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visualizador 3D — tbzportao.glb</title>
+  <style>
+    :root {
+      --bg-top: #181c24;
+      --bg-bottom: #0c0e13;
+      --panel-bg: rgba(18, 22, 30, 0.72);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --text-main: #f3f5f8;
+      --text-muted: #9aa3b2;
+      --accent: #5fa8ff;
+      --accent-hover: #7bb8ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background: radial-gradient(circle at 50% 25%, var(--bg-top), var(--bg-bottom));
+      color: var(--text-main);
+      -webkit-font-smoothing: antialiased;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Cabeçalho superior responsivo */
+    .hud-header {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .brand-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-card h1 {
+      font-size: clamp(0.95rem, 2.2vw, 1.2rem);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-card p {
+      font-size: clamp(0.75rem, 1.6vw, 0.85rem);
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Barra de controles inferior */
+    .hud-controls {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      width: calc(100% - 32px);
+      max-width: 680px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.active {
+      background: rgba(95, 168, 255, 0.2);
+      border-color: var(--accent);
+      color: #dcebff;
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      width: 96px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Overlay de carregamento e erro */
+    #status-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: rgba(12, 14, 19, 0.88);
+      backdrop-filter: blur(8px);
+      transition: opacity 0.35s ease;
+    }
+
+    #status-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(255, 255, 255, 0.14);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+      margin-bottom: 14px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    #status-text {
+      font-size: 0.92rem;
+      color: var(--text-main);
+      max-width: 440px;
+      line-height: 1.45;
+    }
+
+    #status-hint {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      max-width: 460px;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 540px) {
+      .hud-controls {
+        bottom: 12px;
+        width: calc(100% - 24px);
+        padding: 10px 12px;
+      }
+
+      .control-group {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      button {
+        flex: 1 1 auto;
+        text-align: center;
+      }
+
+      input[type="range"] {
+        width: 80px;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <header class="hud-header">
+    <div class="brand-card">
+      <h1>tbzportao.glb</h1>
+      <p>Arraste para orbitar · Scroll/Pinça para zoom · Botão direito para mover</p>
+    </div>
+  </header>
+
+  <div class="hud-controls">
+    <div class="control-group">
+      <button id="btn-toggle-anim" class="active" type="button">Pausar Animação</button>
+      <button id="btn-reset-cam" type="button">Resetar Câmera</button>
+      <button id="btn-auto-orbit" type="button">Giro Automático</button>
+    </div>
+    <div class="control-group slider-wrap">
+      <label for="sun-angle">Ângulo Luz</label>
+      <input id="sun-angle" type="range" min="0" max="360" value="42" />
+    </div>
+  </div>
+
+  <div id="status-overlay">
+    <div class="spinner" id="spinner"></div>
+    <div id="status-text">Carregando modelo 3D (tbzportao.glb)...</div>
+    <div id="status-hint"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const MODEL_URL = './tbzportao.glb';
+
+    const container = document.getElementById('canvas-container');
+    const statusOverlay = document.getElementById('status-overlay');
+    const spinner = document.getElementById('spinner');
+    const statusText = document.getElementById('status-text');
+    const statusHint = document.getElementById('status-hint');
+
+    const btnToggleAnim = document.getElementById('btn-toggle-anim');
+    const btnResetCam = document.getElementById('btn-reset-cam');
+    const btnAutoOrbit = document.getElementById('btn-auto-orbit');
+    const sunAngleSlider = document.getElementById('sun-angle');
+
+    // Renderer configurado para realismo físico e sombras suaves
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Cena e neblina suave para profundidade atmosférica
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x11151d);
+    scene.fog = new THREE.FogExp2(0x11151d, 0.018);
+
+    // Environment map procedural para reflexos realistas em metais, vidros e superfícies PBR
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTexture;
+    scene.environmentIntensity = 0.65;
+
+    // Câmera
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      window.innerWidth / window.innerHeight,
+      0.05,
+      500
+    );
+    camera.position.set(4.5, 2.8, 5.5);
+
+    // Controles de órbita
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.495; // Evita atravessar o chão
+    controls.minDistance = 0.5;
+    controls.maxDistance = 80;
+    controls.autoRotate = false;
+    controls.autoRotateSpeed = 1.2;
+
+    // Iluminação volumétrica: Key Light (sombras), Fill/Hemisphere e Rim Light
+    const hemiLight = new THREE.HemisphereLight(0xdce8ff, 0x2b2620, 0.7);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 45;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.02;
+
+    const shadowBounds = 10;
+    keyLight.shadow.camera.left = -shadowBounds;
+    keyLight.shadow.camera.right = shadowBounds;
+    keyLight.shadow.camera.top = shadowBounds;
+    keyLight.shadow.camera.bottom = -shadowBounds;
+    scene.add(keyLight);
+
+    // Luz de recorte (rim light) para destacar contornos e volume
+    const rimLight = new THREE.DirectionalLight(0x7fb4ff, 1.15);
+    rimLight.position.set(-6, 5, -7);
+    scene.add(rimLight);
+
+    function updateSunPosition(degrees) {
+      const rad = THREE.MathUtils.degToRad(degrees);
+      const radius = 10;
+      keyLight.position.set(
+        Math.cos(rad) * radius,
+        7.5,
+        Math.sin(rad) * radius
+      );
+    }
+    updateSunPosition(Number(sunAngleSlider.value));
+
+    sunAngleSlider.addEventListener('input', (e) => {
+      updateSunPosition(Number(e.target.value));
+    });
+
+    // Plano receptor de sombras realistas abaixo do modelo
+    const groundGeo = new THREE.PlaneGeometry(80, 80);
+    const groundMat = new THREE.ShadowMaterial({ opacity: 0.36 });
+    const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    groundMesh.rotation.x = -Math.PI / 2;
+    groundMesh.position.y = 0;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+
+    // Animação e enquadramento do modelo
+    let mixer = null;
+    let isAnimPlaying = true;
+    let defaultCamPos = camera.position.clone();
+    let defaultTarget = controls.target.clone();
+
+    function frameModelToView(object) {
+      const box = new THREE.Box3().setFromObject(object);
+      if (box.isEmpty()) return;
+
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+
+      // Apoia a base do modelo exatamente em y = 0 para alinhar com o plano de sombra
+      object.position.x -= center.x;
+      object.position.z -= center.z;
+      object.position.y -= box.min.y;
+
+      const updatedBox = new THREE.Box3().setFromObject(object);
+      const updatedSize = updatedBox.getSize(new THREE.Vector3());
+      const updatedCenter = updatedBox.getCenter(new THREE.Vector3());
+
+      const maxDim = Math.max(updatedSize.x, updatedSize.y, updatedSize.z);
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      const distance = Math.max((maxDim / 2) / Math.tan(fov / 2) * 1.55, 1.5);
+
+      const direction = new THREE.Vector3(0.75, 0.45, 0.9).normalize();
+      camera.position.copy(updatedCenter).addScaledVector(direction, distance);
+      controls.target.copy(updatedCenter);
+      controls.minDistance = maxDim * 0.25;
+      controls.maxDistance = maxDim * 6;
+      controls.update();
+
+      // Ajusta frustum da sombra ao tamanho do modelo
+      const sBound = Math.max(maxDim * 1.35, 6);
+      keyLight.shadow.camera.left = -sBound;
+      keyLight.shadow.camera.right = sBound;
+      keyLight.shadow.camera.top = sBound;
+      keyLight.shadow.camera.bottom = -sBound;
+      keyLight.shadow.camera.far = Math.max(maxDim * 6, 35);
+      keyLight.shadow.camera.updateProjectionMatrix();
+
+      defaultCamPos = camera.position.clone();
+      defaultTarget = controls.target.clone();
+    }
+
+    const loader = new GLTFLoader();
+    loader.load(
+      MODEL_URL,
+      (gltf) => {
+        const model = gltf.scene;
+
+        // Habilita projeção e recepção de sombras em todas as malhas
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            if (child.material) {
+              child.material.needsUpdate = true;
+            }
+          }
+        });
+
+        scene.add(model);
+        frameModelToView(model);
+
+        // Ativa todas as animações encontradas no GLB
+        if (gltf.animations && gltf.animations.length > 0) {
+          mixer = new THREE.AnimationMixer(model);
+          gltf.animations.forEach((clip) => {
+            const action = mixer.clipAction(clip);
+            action.play();
+          });
+          btnToggleAnim.disabled = false;
+        } else {
+          btnToggleAnim.textContent = 'Sem Animação';
+          btnToggleAnim.disabled = true;
+        }
+
+        statusOverlay.classList.add('hidden');
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          statusText.textContent = `Carregando tbzportao.glb... ${pct}%`;
+        }
+      },
+      (error) => {
+        console.error('Erro ao carregar tbzportao.glb:', error);
+        spinner.style.display = 'none';
+        statusText.textContent = 'Não foi possível carregar o arquivo "tbzportao.glb".';
+        statusHint.textContent =
+          'Verifique se o arquivo está na mesma pasta deste HTML e se você abriu a página via servidor local (ex.: Live Server, python -m http.server) em vez de file://.';
+      }
+    );
+
+    // Eventos dos botões
+    btnToggleAnim.addEventListener('click', () => {
+      if (!mixer) return;
+      isAnimPlaying = !isAnimPlaying;
+      mixer.timeScale = isAnimPlaying ? 1 : 0;
+      btnToggleAnim.textContent = isAnimPlaying ? 'Pausar Animação' : 'Retomar Animação';
+      btnToggleAnim.classList.toggle('active', isAnimPlaying);
+    });
+
+    btnResetCam.addEventListener('click', () => {
+      camera.position.copy(defaultCamPos);
+      controls.target.copy(defaultTarget);
+      controls.update();
+    });
+
+    btnAutoOrbit.addEventListener('click', () => {
+      controls.autoRotate = !controls.autoRotate;
+      btnAutoOrbit.classList.toggle('active', controls.autoRotate);
+    });
+
+    // Redimensionamento responsivo
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+
+    // Loop principal de renderização
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+
+      if (mixer) {
+        mixer.update(delta);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
